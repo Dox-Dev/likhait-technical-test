@@ -5,7 +5,7 @@ RSpec.describe "Api::Expenses", type: :request do
   let!(:transport_category) { Category.create!(name: "Transport") }
 
   describe "GET /api/expenses" do
-  let!(:expense1) { Expense.create!(description: "Lunch", amount: 100.00, category: food_category, date: Date.today) }
+  let!(:expense1) { Expense.create!(description: "Lunch", amount: 100.00, category: food_category, date: Date.yesterday) }
   let!(:expense2) { Expense.create!(description: "Taxi", amount: 50.00, category: transport_category, date: Date.today) }
 
     it "returns all expenses with category information" do
@@ -16,12 +16,32 @@ RSpec.describe "Api::Expenses", type: :request do
       expect(json.length).to eq(2)
     end
 
-    it "returns expenses in descending order by created_at" do
+    it "returns expenses in descending order by expense date" do
       get "/api/expenses"
 
       json = JSON.parse(response.body)
       expect(json.first["id"]).to eq(expense2.id)
       expect(json.last["id"]).to eq(expense1.id)
+    end
+
+    it "returns a newly created expense at the top of the list even if created before older-dated expenses" do
+      older_but_created_last = Expense.create!(description: "Backfilled", amount: 75.00, category: food_category, date: 5.days.ago.to_date)
+
+      get "/api/expenses"
+
+      json = JSON.parse(response.body)
+      expect(json.first["id"]).to eq(expense2.id)
+      expect(json.last["id"]).to eq(older_but_created_last.id)
+    end
+
+    it "breaks ties on the same expense date by putting the most recently created expense on top" do
+      new_expense = Expense.create!(description: "Also Today", amount: 20.00, category: food_category, date: Date.today)
+
+      get "/api/expenses"
+
+      json = JSON.parse(response.body)
+      expect(json.first["id"]).to eq(new_expense.id)
+      expect(json.second["id"]).to eq(expense2.id)
     end
   end
 
